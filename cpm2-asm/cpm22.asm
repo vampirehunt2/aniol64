@@ -137,7 +137,7 @@ ENTRY1:
 ;   Routine to open a file. (DE) must point to the FCB.
 ;
 OPEN:
-		LD	C,15
+	LD	C,15
 	JP	ENTRY1
 ;
 ;   Routine to open file at (FCB).
@@ -1411,7 +1411,7 @@ ROFILE:
 ; function number desired is in register (C).
 ;
 FBASE1:
-		EX	DE,HL		;save the (DE) parameters.
+	EX	DE,HL		;save the (DE) parameters.
 	LD	(PARAMS),HL
 	EX	DE,HL
 	LD	A,E		;and save register (E) in particular.
