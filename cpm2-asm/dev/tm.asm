@@ -4,6 +4,8 @@
 
 MAX_X equ 37
 MAX_Y equ 24
+ESC   equ 1Bh
+
 		
 
 ; puts a single character on the screen
