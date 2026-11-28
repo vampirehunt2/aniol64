@@ -65,14 +65,14 @@ cpm_install:
 
 ; format a CP/M disk
 ; this essentially fills the entire directory area of the CF drive with E5h
-; we assume the directory area fills track 1
+; we assume the directory area fills track 0
 ; note that these are CP/M tracks, not CF tracks. 
 ; CF drive is in LBA mode, and CP/M tracks are emulated by mapping the track number to LBA 8:15
 ; the CF driver doesn't have a fill routine, so this procedure talks directly to the hardware.
 cpm_format
     LD A, 0     ; sector number
 .sectLoop:
-    LD B, 1     ; track number
+    LD B, 0     ; track number
     LD C, 0     ; LBA 16:24
     CALL cf_setSector
     PUSH AF
@@ -90,7 +90,7 @@ cpm_format
 	DJNZ .loop
     POP AF
     INC A
-    CP 255      ; loop over all 256 sectors of track 1
+    CP 128                  ; loop over all 128 sectors of track 1
     JR NZ, .sectLoop
     RET
 
