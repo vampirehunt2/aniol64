@@ -9,6 +9,21 @@ bios_boot:
 
 ; WARM BOOT
 bios_wboot:
+    ; disable auto LF and CR, and vice-versa
+    LD A, ESC
+    OUT (DART_B_DAT), A
+    LD A, 'y'
+    OUT (DART_B_DAT), A
+    LD A, '8'
+    OUT (DART_B_DAT), A
+        LD A, ESC
+    OUT (DART_B_DAT), A
+    LD A, 'y'
+    OUT (DART_B_DAT), A
+    LD A, '9'
+    OUT (DART_B_DAT), A
+
+    ; set bdos entry points
     LD HL, 0000h
     LD (HL), 0C3h       ; JP instruction
     INC HL              ; HL = 1
@@ -61,8 +76,8 @@ bios_conin:
 ;CONSOLE CHARACTER OUTPUT FROM REGISTER C
 bios_conout:
     LD A, C
-    CP 10       ; ignore line feeds, the terminal adds them automatically
-    RET Z
+    ;CP 10       ; ignore line feeds, the terminal adds them automatically
+    ;RET Z
     CALL putChar
     RET
 
@@ -92,10 +107,24 @@ bios_home:
 bios_seldsk:
     LD 	HL, 0000h 	;error return code
 	LD 	A, C
-	CP 	0 	; only have one disk for now
-	RET NZ 	
+	AND 00000011b   ; only have 4 disks
     ; disk number is OK from here on down
-	LD 	HL, DiskParams  ; return the disk params table. It's the same for all disks
+    CP 0
+    JR Z, .a
+    CP 1
+    JR Z, .b
+    CP 2
+    JR Z, .c
+    LD HL, DPH3
+    RET
+.a: 
+    LD HL, DPH0
+    RET
+.b: 
+    LD HL, DPH1
+    RET
+.c:
+    LD HL, DPH2
     RET
 
 ;27: Set track number
@@ -153,29 +182,7 @@ Track: db 0
 Sector: db 0
 DmaAddr: dw 00
 
-; disk parameter table (same for all disks)
-DiskParams: 	
-    defw 0000h                  ; no skew table 
-    defw 0000h, 0000h,0000h     ; CP/M scratch area 
-	defw DirBuffer              ; directory buffer (we have to provide it) address
-    defw DiskParamBlock         ; disk parameter block address
-	defw 0000h                  ; check for removed floppy. We can ignore it, as hotswapping CF cards is not supported. Set it to 0
-    defw ALV                    ; allocation vector
-
-DSM equ 4087                    ; DSM: max allocation block number (minus the blocks reserved for the OS)
-
-DiskParamBlock:
-    defw 0100h                  ; SPT: 256 sectors per track
-    defb 4                      ; BSH: these three values correspond to a 2k allocation block size
-    defb 15                     ; BLM
-    defb 0                      ; EXM 
-    defw DSM                    ; DSM: max allocation block number (minus the blocks reserved for the OS)
-    defw 511                    ; DRM: Directory entries minus 1
-    defw 0FF00h                 ; AL0, AL1: 16 2k allocation block dedicated to directory entries
-    defw 0                      ; CKS: no directory checksum (because of fixed disk)
-    defw 1                      ; OFFset: number of tracks reserved for the OS
-
-ALV: ds (DSM / 8) + 1
+ include diskparams.asm
     
 DirBuffer: ds 128
 
