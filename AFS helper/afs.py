@@ -30,17 +30,17 @@ class AfsFilesystem():
         if folder_name == '/':
             return 0
         sector = FOLDER_SECTOR
-        folder_table = self.readSector(sector)
+        folder_table = self.disk.readSector(sector)
         offset = 0
         length = 8
         count = 0
         while count < MAX_FOLDERS:
-            text = folder_table[offset:offset + length].split(b'\x00', 1)[0].decode('ascii')
+            text = folder_table.sector_bytes[offset:offset + length].split(b'\x00', 1)[0].decode('ascii')
             if text == folder_name:
                 return count
             count += 1
             offset += length
-        return -1
+        raise Exception("No sch directory")
 
 
     def findEmptyFileEntry(self):
@@ -74,6 +74,23 @@ class AfsFilesystem():
         raise Exception('File not found')
 
 
+    def ls(self, dir='/'):
+        dir_number = self.findFolder(dir)
+        sector_number = FIRST_TABLE_SECTOR # counts sectors
+        while sector_number < LAST_TABLE_SECTOR:
+            file_table = self.disk.readSector(sector_number)
+            file_entry_number = 0       # counts file entries within a sector
+            while file_entry_number < SECTOR_SIZE / FILE_ENTRY_SIZE:
+                offset = file_entry_number * FILE_ENTRY_SIZE
+                text = file_table.sector_bytes[offset:offset + MAX_FILENAME_LENGTH].split(b'\x00', 1)[0].decode('ascii')
+                if len(text) > 0: # file found
+                    file = AfsFile(self.disk, file_table, file_entry_number)
+                    if file.dir == dir_number:
+                        print(file.filename)
+                file_entry_number += 1
+            sector_number += 1
+
+
     def run(self):
         parser = argparse.ArgumentParser()
         parser.add_argument(
@@ -103,6 +120,7 @@ class AfsFilesystem():
                 print(file_contents.replace('\r', '\n\r'))
                 sys.exit()
             if args.command == 'ls':
+                self.ls(args.dir)
                 sys.exit()
         finally:
             self.disk.unmount()
