@@ -76,8 +76,14 @@ class AfsFilesystem():
 
     def run(self):
         parser = argparse.ArgumentParser()
-        parser.add_argument('--sector', type=int, default=-1, help='sector number')
-        parser.add_argument('--file', type=str, help='file to store to disk')
+        parser.add_argument(
+            "command",
+            choices=["cat", "dump", "ls"],
+            help="Operation to perform"
+        )
+        parser.add_argument('--sector', '-s', type=int, default=-1, help='sector number')
+        parser.add_argument('--file', '-f', type=str, help='file to store to disk')
+        parser.add_argument('--dir', '-d', type=str, default='/', help="directory name")
         args = parser.parse_args()
 
         sector = args.sector
@@ -88,13 +94,15 @@ class AfsFilesystem():
 
         try:
             self.disk.mount()
-            if sector >= 0:
+            if args.command == 'dump':
                 self.disk.readSector(sector).printSector()
                 sys.exit()
-            if filename is not None:
+            if args.command == 'cat':
                 file = self.findFile(filename)
                 file_contents = file.getTextContents()
                 print(file_contents.replace('\r', '\n\r'))
+                sys.exit()
+            if args.command == 'ls':
                 sys.exit()
         finally:
             self.disk.unmount()
