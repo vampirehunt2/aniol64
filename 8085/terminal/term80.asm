@@ -550,6 +550,21 @@ putChar:
     RET
 
 
+;====================================================================
+; writes a string to screen at current cursor position              +
+; string address passed in DE                                       +
+; ===================================================================
+writeStr:
+    LD A, (DE)
+    CP 0
+    JP Z, .end
+    CALL putChar
+    INC DE
+    JP writeStr
+.end:
+    RET
+
+
 ; =======================================================
 ; Scroll the screen by shifting the Screen memory up    +
 ; by one line and clearing the last line                +
