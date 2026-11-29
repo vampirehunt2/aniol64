@@ -8,7 +8,9 @@ from constants import \
     FIRST_TABLE_SECTOR, \
     LAST_TABLE_SECTOR, \
     SECTOR_SIZE, \
-    FILE_ENTRY_SIZE
+    FILE_ENTRY_SIZE, \
+    MAX_FOLDERNAME_LENGTH, \
+    FOLDER_ENTRY_SIZE
 
 from afs_file import AfsFile, MAX_FILENAME_LENGTH
 from afs_disk import AfsDisk
@@ -76,6 +78,7 @@ class AfsFilesystem():
 
     def ls(self, dir='/'):
         dir_number = self.findFolder(dir)
+        if dir_number == 0: self.listDirs()
         sector_number = FIRST_TABLE_SECTOR # counts sectors
         while sector_number < LAST_TABLE_SECTOR:
             file_table = self.disk.readSector(sector_number)
@@ -89,6 +92,19 @@ class AfsFilesystem():
                         print(file.filename)
                 file_entry_number += 1
             sector_number += 1
+
+
+    def listDirs(self):
+        sector = FOLDER_SECTOR
+        folder_table = self.disk.readSector(sector)
+        offset = FOLDER_ENTRY_SIZE
+        count = 0
+        while count < MAX_FOLDERS:
+            text = folder_table.sector_bytes[offset:offset + MAX_FOLDERNAME_LENGTH].split(b'\x00', 1)[0].decode('ascii')
+            if len(text) > 0:
+                print("/" + text)
+            count += 1
+            offset += MAX_FOLDERNAME_LENGTH
 
 
     def run(self):
