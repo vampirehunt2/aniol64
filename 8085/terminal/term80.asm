@@ -39,10 +39,17 @@ CRT_DI     equ 0C0h         ; disable interrupts command
 EOSSB      equ 0F3h        ; End Of Screen, Stop Buffering
 
 ; Intel 8251 commands ****************************************************************************
-UART_MODE   equ 01001111b   ; D7:6 - 1 stop bit, 
+UART_MODE   equ 01001100b   ; D7:6 - 1 stop bit, 
                             ; D5:4 - parity disable, 
                             ; D3:2 - 8 data bits,
-                            ; D1:0 - x64 clock (300 baud)
+                            ; D1:0 - clock
+                    
+; 19200 baud 
+CLK_X1      equ 00000001b
+; 1200 baud
+CLK_X16     equ 00000010b
+; 300 baud
+CLK_X64     equ 00000011b
                         
 UART_RESET  equ 40h
 
@@ -130,6 +137,11 @@ SCREEN_COMP_BYTE3 equ 0FFh
 SCREEN_COMP_BYTE4 equ 01001001b           
 
 
+; special characters ******************************************************************************
+BELL equ 07h
+FORM_FEED equ 12h
+
+
 ; memory map **************************************************************************************
 ROM         equ 0000h
 RAM         equ 8000h           ; beginning of RAM
@@ -143,6 +155,7 @@ CharFeed   equ RAM + 00h    ; pointer into the screen memory
                             ; 2 bytes
 CurrLine    equ RAM + 02h   ; current screen line
 CursorCol   equ RAM + 03h   ; column in which the cursor is displayed
+ModePtr     equ RAM + 04h   ; pointer into the Modes table
 
 Screen      equ RAM + 10h   ; screen memory
 
@@ -153,9 +166,9 @@ Screen      equ RAM + 10h   ; screen memory
 ; ************************************************************************************************
  org 0000h  ; cold boot 
     LD SP, STACK
-    LD A, 0 | MSE | M65     ; mask RST 6.5, unmask RST 5.5 and RTS 7.5
- db SIM                     ; Z80 assembler doesn't recognise the SIM instruction
     CALL init
+    LD A, 0 | MSE | M65 ; mask RST 6.5, unmask RST 5.5 and RTS 7.5
+ db SIM                 ; Z80 assembler doesn't recognise the SIM instruction
     EI
     JP main
 
@@ -163,7 +176,7 @@ Screen      equ RAM + 10h   ; screen memory
 ; RST 5.5 interrupt controls the vertical blanking interrupt
 ; from the 8276
  ds RST55 - $, 0
-    JP handleInt
+    JP handleRst55
 
 
 ; RST 7.5 responds to the Buffer Ready signal from the 8276
@@ -439,8 +452,6 @@ printLine:
 ; initialise the hardware               +
 ;========================================
 init:
-    XOR A                   ; LD A, 0
-    LD (CursorCol), A
     CALL init8276
     CALL init8251
     RET
@@ -450,6 +461,8 @@ init:
 ; initialise the CRT controller         +
 ; =======================================   
 init8276:
+    XOR A                   ; LD A, 0
+    LD (CursorCol), A
     ; set screen composition
     LD A, CRT_RESET
     OUT (CRT_CMD), A
@@ -470,17 +483,7 @@ init8276:
     LD A, LINE_NUM - 1
     OUT (CRT_PARAM), A
 
-    ; clear screen memory
-    LD HL, Screen
-    LD BC, SCREEN_SIZE
-.loop:
-    LD A, 20h                   ; SPACE
-    LD (HL), A
-    INC HL
-    DEC BC
-    LD A, B
-    OR C
-    JP NZ, .loop
+    CALL clrScr
     
     ; enable interrupts
     LD A, CRT_EI
@@ -496,10 +499,36 @@ init8276:
 ; initialise the UART                   +
 ; =======================================
 init8251:
-    LD A, UART_MODE
-    OUT (UART_CMD), A
+    LD HL, (ModePtr)    ; check the value of ModePtr
+    LD A, H
+    CP 07h              
+    JP NZ, .cold
+    LD A, L
+    CP 0
+    JP Z, .warm
+    CP 16
+    JP Z, .warm
+    CP 32
+    JP Z, .warm
+.cold:
+    LD HL, Modes
+    LD (ModePtr), HL
+.warm:
+    LD A, (HL)      
+    CP 0                ; check if end of Modes table reached
+    JP NZ, .cont
+    LD HL, Modes        ; if yes, wrap around to the beggining...
+    LD (ModePtr), HL    ; ...of the Modes table
+.cont:
+    CALL writeStr       ; write out the text describing the mode
+    CALL scroll       
+    INC HL              ; move to the mode byte
+    LD A, (HL)
+    OUT (UART_CMD), A   ; set mode according to the table
     LD A, UART_COMMAND
-    OUT (UART_CMD), A
+    OUT (UART_CMD), A   ; send the command to enable the receiver
+    INC HL              ; move to the next entry in the Modes table...
+    LD (ModePtr), HL    ; ... and store it to be used next time the mode button is pressed
     RET
 
 
@@ -515,8 +544,35 @@ main:
     CP 0
     JP Z, main          ; if not, try again
     IN A, (UART_DATA)   ; if character received, read it in
+    ; check for special characters
+    CP BELL
+    JP Z, .beep
+    CP FORM_FEED
+    JP Z, .clr
     CALL putChar
     JP main
+.beep:
+    CALL beep
+    JP main
+.clr:
+    CALL clrScr
+    JP main
+
+
+;====================================================================
+; clear screen memory                                               +
+;====================================================================
+clrScr:
+    LD HL, Screen
+    LD BC, SCREEN_SIZE
+.loop:
+    LD A, 20h                   ; SPACE
+    LD (HL), A
+    INC HL
+    DEC BC
+    LD A, B
+    OR C
+    JP NZ, .loop
 
 
 ;====================================================================
@@ -552,14 +608,16 @@ putChar:
 
 ;====================================================================
 ; writes a string to screen at current cursor position              +
-; string address passed in DE                                       +
+; string address passed in HL                                       +
 ; ===================================================================
 writeStr:
-    LD A, (DE)
+    LD A, (HL)
     CP 0
     JP Z, .end
+    PUSH HL
     CALL putChar
-    INC DE
+    POP HL
+    INC HL
     JP writeStr
 .end:
     RET
@@ -570,6 +628,9 @@ writeStr:
 ; by one line and clearing the last line                +
 ; =======================================================
 scroll:
+    PUSH HL
+    PUSH BC
+    PUSH DE
     ; iterate through the Screen memory to shift the contents up by one line
     LD HL, Screen
     LD DE, Screen + LINE_LEN
@@ -602,13 +663,16 @@ scroll:
     OUT (CRT_PARAM), A
     LD A, LINE_NUM - 1      ; last line
     OUT (CRT_PARAM), A
+    POP DE
+    POP BC
+    POP HL
     RET
 
 
 ; =======================================
 ; handle vertical blank interrupt       +
 ; =======================================
-handleInt:
+handleRst55:
     PUSH AF
     PUSH HL
     IN A, (CRT_STATUS)      ; clear the interrupt
@@ -622,7 +686,29 @@ handleInt:
     RET
 
 
+beep:
+    PUSH BC
+    LD A, SOD | SOE
+ db SIM
+    LD B, 0
+.loop:
+    NOP
+    NOP
+    NOP
+    DEC B
+    JP NZ, .loop
+    LD A, SOE
+ db SIM   
+    POP BC
+    RET
+
     
+ ds 0700h - $, 0
+Modes:
+ db "300 baud      ", 0, UART_MODE | CLK_X64
+ db "1200 baud     ", 0, UART_MODE | CLK_X16
+ ; db "19200 baud    ", 0, UART_MODE | CLK_X1 doesn't work stable at this speed
+ db 0   ; marks end of modes table
 
  ds 2048 - $, 0
 TEST_SCREEN:
@@ -651,6 +737,8 @@ TEST_SCREEN:
  db "                         This is a test screen                                 ", 10000010b
  db "                           Blinking Text                                       ", 10000000b 
  db "xxv                                                                          xxv" 
+
+
 
 
 
