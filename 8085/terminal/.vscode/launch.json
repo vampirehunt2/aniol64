@@ -1,0 +1,35 @@
+{
+    "configurations": [
+    {
+        "type": "dezog",
+        "request": "launch",
+        "name": "Simulator - Bare Z80",
+        "remoteType": "zsim",
+        "zsim": {
+            "visualMemory": true,
+            "memoryModel": "RAM",
+            "customCode": {
+		        "debug": true
+	        }
+        },
+        "sjasmplus": [
+            {
+                "path": "term80.sld"
+            }
+        ],
+        "commandsAfterLaunch": ["-mv 700h 100"],
+        "history": {
+            "reverseDebugInstructionCount": 1000000,
+            "spotCount": 10,
+            "codeCoverageEnabled": false
+        },
+        "startAutomatically": false,
+        "rootFolder": "${workspaceFolder}",
+        "loadObjs": [
+            { "path": "term80.bin", "start": "0x0000" },
+        ],
+        "execAddress": "0000h", 
+        "topOfStack": "0xBFFF"
+    }
+    ]
+}
