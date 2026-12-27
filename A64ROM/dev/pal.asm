@@ -7,6 +7,8 @@
 ;
 ;----------------------------------------------------
 
+ define VRAM3800h
+
 VRAM equ 3800h + 64 ; +64 is a one line offset
 MAX_X equ 49
 MAX_Y equ 31
