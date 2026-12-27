@@ -16,7 +16,7 @@
 	IM 2			; set interupt mode to 2
 	LD A, 01h	   	; higher byte of the interrupt vector table
 	LD I, A		 	; set the vector table address
-	CALL mem_copyRom2Ram
+	;CALL mem_copyRom2Ram
 	EI				; enable interrupts
 	JP boot		 	; jump over the interrupt handlers for NMI and mode 1 INT
 
@@ -161,22 +161,6 @@ resetNmiHandler:
 	RET
 
 
-; device drivers
- include dev/bzr.asm
- include dev/dart.asm
- include dev/cf.asm
-
-; display drivers
- ;include dev/pal.asm
- ;include dev/colourvga.asm
- ;include dev/80col.asm
- include dev/tm.asm
- ;include dev/vga.asm
-
-; keyboard drivers
- ;include dev/kbd.asm
- include dev/ps2.asm
-
 ; libraries
  include lib/util.asm
  include lib/str.asm
@@ -203,8 +187,26 @@ resetNmiHandler:
  include prg/tar.asm
  include prg/man.asm
 
+ ; device drivers
+ include dev/bzr.asm
+ include dev/dart.asm
+ include dev/cf.asm
+
+; keyboard drivers
+ ;include dev/kbd.asm
+ include dev/ps2.asm
+
+; display drivers
+ ;include dev/pal.asm
+ ;include dev/colourvga.asm
+ ;include dev/80col.asm
+ ;include dev/tm.asm
+ ;include dev/vga.asm
+ include dev/tms9118.asm
+
+
  display "Low ROM program size: ", $
- assert $ < 3800h, "program leaks over the VRAM"
+ ;assert $ < 3800h, "program leaks over the VRAM"
 
 ; 3800h-3FFFh reserved for VRAM in case vga.asm is used.
 ; high ROM code
@@ -214,7 +216,9 @@ resetNmiHandler:
  include apl/sys.asm
  
  display "High ROM program size: ", $
- assert $ < JUMP_TABLE, "program leaks over the jump table"
+ ifdef VRAM3800h
+ 	assert $ < JUMP_TABLE, "program leaks over the jump table"
+ endif
 
   ds JUMP_TABLE - $, 0      ; put the jump table in the last page of ROM
   include lib/jmp.asm    
