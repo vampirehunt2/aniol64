@@ -104,6 +104,13 @@ boot:
 	;LD A, 50
 	;CALL delay
 	;CALL bzr_beep
+	
+	; greetings
+	CALL nextLine
+	LD IX, Aniol
+    LD A, CYAN * 16
+    LD (Colour), A
+	CALL writeLn
 
 	; initialise the keyboard
 	CALL keyInit
@@ -111,14 +118,6 @@ boot:
 	;LD A, 50
 	;CALL delay
 	;CALL bzr_beep
-
-
-	; greetings
-	CALL nextLine
-	LD IX, Aniol
-    LD A, CYAN * 16
-    LD (Colour), A
-	CALL writeLn
 	
 	; set up permanent storage
     LD A, GREEN * 16

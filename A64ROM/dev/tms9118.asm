@@ -10,6 +10,9 @@ NAME_TABLE_START equ 0000h
 LF    equ 10
 CR	  equ 13
 
+CURSOR_ON equ 10000000b
+CURSOR_OFF equ 01111111b
+
 
 ; Colours **********************************************************************************
 BLACK equ 01h
@@ -36,7 +39,8 @@ VDP_CMD_WRITE equ 11011011b
 
 ; VDP control sequences ******************************************************************************
 REGISTER_SELECT equ 10000000b
-ADDRESS_SETUP   equ 00000000b
+ADDRESS_READ    equ 00000000b
+ADDRESS_WRITE    equ 01000000b
 
 
 ; VDP register values for Text Mode ******************************************************************
@@ -68,7 +72,7 @@ VDP_REG4        equ 00000001b   ; D7-3  - always 0s
 
 ; text colour register
 ;                   foreground     background 
-VDP_REG7        equ (WHITE * 16) | SAPPHIRE
+VDP_REG7        equ (WHITE * 16) | BLACK
 
 VDP_INIT_TABLE: 
     db VDP_REG0,    REGISTER_SELECT | 0
@@ -101,7 +105,7 @@ dspInit:
     ; send the font data:
     LD A, 0                     ; lower byte of VRAM address
     OUT (VDP_CMD_WRITE), A
-    LD A, ADDRESS_SETUP | 08h   ; higher 6 bits of VRAM address
+    LD A, ADDRESS_WRITE | 08h   ; higher 6 bits of VRAM address
     OUT (VDP_CMD_WRITE), A
     LD HL, FontData
     LD BC, EndOfFont - FontData
@@ -136,6 +140,7 @@ putChar:
 
 getChar:
     IN A, (VDP_DATA_READ)
+    AND CURSOR_OFF
     JP _advanceCursor
 
 nextLine:
@@ -150,7 +155,7 @@ nextLine:
 .scroll:
     CALL scroll
 .cont:
-    CALL _setVramAddr
+    CALL _setVramWriteAddr
     RET
 
 gotoXY:
@@ -159,7 +164,7 @@ gotoXY:
     LD (CurX), A
     LD A, C
     LD (CurY), A
-    CALL _setVramAddr
+    CALL _setVramWriteAddr
     CALL cursorOn
     RET
 
@@ -208,12 +213,14 @@ scroll:
     LD A, L                             ; set starting address
     OUT (VDP_CMD_WRITE), A
     LD A, H
+    ; OR ADDRESS_READ                   ; included for clarity, not actually required, as ADDRESS_READ is 0
     OUT (VDP_CMD_WRITE), A
     IN A, (VDP_DATA_READ)               ; read a character 
     PUSH AF                             ; save it for later
     LD A, E                             ; set target address
     OUT (VDP_CMD_WRITE), A
     LD A, D
+    OR ADDRESS_WRITE
     OUT (VDP_CMD_WRITE), A
     POP AF                              ; restore the character read
     OUT (VDP_DATA_WRITE), A             ; write it to the target address
@@ -223,6 +230,19 @@ scroll:
     LD A, B
     OR C                                ; end of screen memory?
     JR NZ, .loop
+    ; clear last line of the display
+    LD HL, NAME_TABLE_START + (MAX_Y * LINE_LEN)
+    LD A, L
+    OUT (VDP_CMD_WRITE), A
+    LD A, H
+    OR ADDRESS_WRITE
+    OUT (VDP_CMD_WRITE), A
+    LD B, LINE_LEN
+    LD A, 20h   ; space
+.loop1:
+    OUT (VDP_DATA_WRITE), A
+    DJNZ .loop1
+    CALL _setVramWriteAddr
     POP DE
     POP BC
     POP HL
@@ -234,15 +254,32 @@ cursorLShift:
     RET Z
     DEC A
     LD (CurX), A
-    CALL _setVramAddr
+    CALL _setVramWriteAddr
     RET
 
 cursorOn:
-    // TODO
+    LD A, (Cursor)
+    CP TRUE
+    RET NZ
+    CALL _setVramReadAddr
+    CALL getChar
+    OR CURSOR_ON
+    PUSH AF
+    CALL cursorLShift
+    POP AF
+    CALL putChar
+    CALL cursorLShift
     RET
 
 cursorOff:
-    // TODO
+    CALL _setVramReadAddr
+    CALL getChar
+    AND CURSOR_OFF
+    PUSH AF
+    CALL cursorLShift
+    POP AF
+    CALL putChar
+    CALL cursorLShift
     RET
 
 clrScr:
@@ -251,7 +288,7 @@ clrScr:
 
     XOR A   ; LD A, 0                   ; lower byte of VRAM address
     OUT (VDP_CMD_WRITE), A      
-    LD A, ADDRESS_SETUP | 00h           ; higher byte of VRAM address
+    LD A, ADDRESS_WRITE                 ; higher byte of VRAM address
     OUT (VDP_CMD_WRITE), A
 
     ; fill in the name table with spaces
@@ -267,14 +304,14 @@ clrScr:
     ; go back to the beginning of VRAM
     XOR A   ; LD A, 0                   ; lower byte of VRAM address
     OUT (VDP_CMD_WRITE), A      
-    LD A, ADDRESS_SETUP | 00h           ; higher byte of VRAM address
+    LD A, ADDRESS_WRITE | 00h           ; higher byte of VRAM address
     OUT (VDP_CMD_WRITE), A
 
     CALL home
     POP BC
     RET
 
-_setVramAddr:
+_setVramWriteAddr:
     PUSH HL
     PUSH BC
     LD A, (CurY)
@@ -289,11 +326,33 @@ _setVramAddr:
     LD A, L
     OUT (VDP_CMD_WRITE), A
     LD A, H
-    OR ADDRESS_SETUP
+    OR ADDRESS_WRITE
     OUT (VDP_CMD_WRITE), A
     POP BC
     POP HL
     RET
+
+_setVramReadAddr:
+    PUSH HL
+    PUSH BC
+    LD A, (CurY)
+    LD C, A
+    LD B, 0
+    LD HL, MAX_X + 1
+    CALL u16_mul
+    LD A, (CurX)
+    LD C, A
+    LD B, 0
+    CALL u16_add
+    LD A, L
+    OUT (VDP_CMD_WRITE), A
+    LD A, H
+    ;OR ADDRESS_READ
+    OUT (VDP_CMD_WRITE), A
+    POP BC
+    POP HL
+    RET
+
 
 _advanceCursor:
     PUSH AF
@@ -315,12 +374,13 @@ _advanceCursor:
 .scroll:
     CALL scroll
 .end:
-    CALL _setVramAddr
+    CALL _setVramWriteAddr
+    ;CALL cursorOn
     POP AF
     RET
 
 FontData:
- incbin dev/6x7.fnt
+ incbin dev/6x7block.fnt
 EndOfFont equ $
 
 
