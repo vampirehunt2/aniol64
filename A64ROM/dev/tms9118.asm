@@ -144,6 +144,7 @@ getChar:
     JP _advanceCursor
 
 nextLine:
+    CALL cursorOff
     LD A, 0
     LD (CurX), A
     LD A, (CurY)
@@ -262,24 +263,24 @@ cursorOn:
     CP TRUE
     RET NZ
     CALL _setVramReadAddr
-    CALL getChar
+    IN A, (VDP_DATA_READ)
     OR CURSOR_ON
     PUSH AF
-    CALL cursorLShift
+    CALL _setVramWriteAddr
     POP AF
-    CALL putChar
-    CALL cursorLShift
+    OUT (VDP_DATA_WRITE), A
+    CALL _setVramWriteAddr
     RET
 
 cursorOff:
     CALL _setVramReadAddr
-    CALL getChar
+    IN A, (VDP_DATA_READ)
     AND CURSOR_OFF
     PUSH AF
-    CALL cursorLShift
+    CALL _setVramWriteAddr
     POP AF
-    CALL putChar
-    CALL cursorLShift
+    OUT (VDP_DATA_WRITE), A
+    CALL _setVramWriteAddr
     RET
 
 clrScr:
@@ -375,7 +376,7 @@ _advanceCursor:
     CALL scroll
 .end:
     CALL _setVramWriteAddr
-    ;CALL cursorOn
+    CALL cursorOn
     POP AF
     RET
 
