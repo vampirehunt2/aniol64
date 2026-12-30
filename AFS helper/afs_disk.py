@@ -13,7 +13,7 @@ class AfsDisk():
     def mount(self):
         self.disk_handle = win32file.CreateFile(
             r"\\.\PhysicalDrive1",
-            win32file.GENERIC_READ,
+            win32file.GENERIC_READ | win32file.GENERIC_WRITE,
             win32file.FILE_SHARE_READ | win32file.FILE_SHARE_WRITE,
             None,
             win32file.OPEN_EXISTING,
@@ -44,7 +44,7 @@ class AfsDisk():
             expanded.extend(data[i:i+2])  # keep the original two bytes
             expanded.extend(b'\x00\x00')  # add two zero bytes
         win32file.WriteFile(self.disk_handle, expanded)
-        win32file.FlushFileBuffers()
+        win32file.FlushFileBuffers(self.disk_handle)
 
 
 

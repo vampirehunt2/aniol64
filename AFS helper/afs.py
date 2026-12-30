@@ -112,13 +112,24 @@ class AfsFilesystem():
         file_entry = self.findEmptyFileEntry()
 
 
+    def format(self):
+        fsname = 'AFS 1.0'
+        sector_bytes = bytearray(fsname.encode())
+        for i in range(256 - len(fsname)):
+            sector_bytes.append(0)
+        self.disk.writeSector(0, sector_bytes)
 
+        sector_bytes = bytearray([])
+        for i in range(256):
+            sector_bytes.append(0)
+        for sector in range(LAST_TABLE_SECTOR - 1):
+            self.disk.writeSector(sector + 1, sector_bytes)
 
     def run(self):
         parser = argparse.ArgumentParser()
         parser.add_argument(
             "command",
-            choices=["cat", "dump", "ls"],
+            choices=["cat", "dump", "ls", "format"],
             help="Operation to perform"
         )
         parser.add_argument('--sector', '-s', type=int, default=-1, help='sector number')
@@ -141,6 +152,9 @@ class AfsFilesystem():
                 sys.exit()
             if args.command == 'ls':
                 self.ls(args.dir)
+                sys.exit()
+            if args.command == 'format':
+                self.format()
                 sys.exit()
         finally:
             self.disk.unmount()
