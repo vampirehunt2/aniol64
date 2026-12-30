@@ -12,14 +12,9 @@ from constants import \
     MAX_FOLDERNAME_LENGTH, \
     FOLDER_ENTRY_SIZE
 
-from afs_file import AfsFile, MAX_FILENAME_LENGTH
+from afs_file import AfsFile, MAX_FILENAME_LENGTH, MAX_FILE_SIZE
 from afs_disk import AfsDisk
-
-    
-    
-#if os.path.getsize(filename) > MAX_FILE_SIZE:
-#    print('file exceeds 16KB')
-#    sys.exit
+from afs_file_entry import AfsFileEntry
 
 
 class AfsFilesystem():
@@ -42,21 +37,19 @@ class AfsFilesystem():
                 return count
             count += 1
             offset += length
-        raise Exception("No sch directory")
+        raise Exception("No such directory")
 
 
     def findEmptyFileEntry(self):
         sector = FIRST_TABLE_SECTOR # counts sectors
-        count = 0  # counts overall file entries
         while sector < LAST_TABLE_SECTOR:
             file_table = self.disk.readSector(sector)
-            file_entry_number = 0       # counts file entries within a sector
-            while file_entry_number < SECTOR_SIZE / FILE_ENTRY_SIZE:
-                file_exists = file_table.sector_bytes[file_entry_number * FILE_ENTRY_SIZE] != 0
+            index = 0       # counts file entries within a sector
+            while index < SECTOR_SIZE / FILE_ENTRY_SIZE:
+                file_exists = file_table.sector_bytes[index * FILE_ENTRY_SIZE] != 0
                 if not file_exists:
-                    return count
-                file_entry_number += 1
-                count += 1
+                    return AfsFileEntry(sector, index)
+                index += 1
             sector += 1
         raise Exception('Disk full')
 
@@ -65,13 +58,15 @@ class AfsFilesystem():
         sector_number = FIRST_TABLE_SECTOR # counts sectors
         while sector_number < LAST_TABLE_SECTOR:
             file_table = self.disk.readSector(sector_number)
-            file_entry_number = 0       # counts file entries within a sector
-            while file_entry_number < SECTOR_SIZE / FILE_ENTRY_SIZE:
-                offset = file_entry_number * FILE_ENTRY_SIZE
+            index = 0       # counts file entries within a sector
+            while index < SECTOR_SIZE / FILE_ENTRY_SIZE:
+                offset = index * FILE_ENTRY_SIZE
                 text = file_table.sector_bytes[offset:offset + MAX_FILENAME_LENGTH].split(b'\x00', 1)[0].decode('ascii')
                 if text == filename: # file found
-                    return AfsFile(self.disk, file_table, file_entry_number)
-                file_entry_number += 1
+                    file_entry_bytes = file_table.sector_bytes[offset:offset + FILE_ENTRY_SIZE]
+                    file_entry = AfsFileEntry(file_entry_bytes, sector_number, index)
+                    return AfsFile(self.disk, file_entry)
+                index += 1
             sector_number += 1
         raise Exception('File not found')
 
@@ -82,15 +77,17 @@ class AfsFilesystem():
         sector_number = FIRST_TABLE_SECTOR # counts sectors
         while sector_number < LAST_TABLE_SECTOR:
             file_table = self.disk.readSector(sector_number)
-            file_entry_number = 0       # counts file entries within a sector
-            while file_entry_number < SECTOR_SIZE / FILE_ENTRY_SIZE:
-                offset = file_entry_number * FILE_ENTRY_SIZE
+            index = 0       # counts file entries within a sector
+            while index < SECTOR_SIZE / FILE_ENTRY_SIZE:
+                offset = index * FILE_ENTRY_SIZE
                 text = file_table.sector_bytes[offset:offset + MAX_FILENAME_LENGTH].split(b'\x00', 1)[0].decode('ascii')
                 if len(text) > 0: # file found
-                    file = AfsFile(self.disk, file_table, file_entry_number)
+                    file_entry_bytes = file_table.sector_bytes[offset:offset + FILE_ENTRY_SIZE]
+                    file_entry = AfsFileEntry(file_entry_bytes, sector_number, index)
+                    file = AfsFile(self.disk, file_entry)
                     if file.dir == dir_number:
-                        print(file.filename)
-                file_entry_number += 1
+                        file.list_file()
+                index += 1
             sector_number += 1
 
 
@@ -107,6 +104,16 @@ class AfsFilesystem():
             offset += MAX_FOLDERNAME_LENGTH
 
 
+    def saveFile(self, filename, dir_name):
+        if os.path.getsize(filename) > MAX_FILE_SIZE:
+            print('file exceeds 16KB')
+            sys.exit
+        dir = self.findFolder(dir_name)
+        file_entry = self.findEmptyFileEntry()
+
+
+
+
     def run(self):
         parser = argparse.ArgumentParser()
         parser.add_argument(
@@ -121,9 +128,6 @@ class AfsFilesystem():
 
         sector = args.sector
         filename = args.file
-        #if len(filename) > 13:
-        #    print('filename too long')
-        #    sys.exit
 
         try:
             self.disk.mount()

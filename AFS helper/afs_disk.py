@@ -31,9 +31,20 @@ class AfsDisk():
         win32file.SetFilePointer(self.disk_handle, sector_number * 512, 0)
         data = win32file.ReadFile(self.disk_handle, 512)[1]
         # Keep only the first two bytes out of every four
-        filtered = bytearray()
+        condensed = bytearray()
         for i in range(0, len(data), 4):
-            filtered.extend(data[i:i+2])
-        return AfsSector(filtered)
+            condensed.extend(data[i:i+2])
+        return AfsSector(condensed)
+
+
+    def writeSector(self, sector_number, data):
+        win32file.SetFilePointer(self.disk_handle, sector_number * 512, 0)
+        expanded = bytearray()
+        for i in range(0, len(data), 2):
+            expanded.extend(data[i:i+2])  # keep the original two bytes
+            expanded.extend(b'\x00\x00')  # add two zero bytes
+        win32file.WriteFile(self.disk_handle, expanded)
+        win32file.FlushFileBuffers()
+
 
 
